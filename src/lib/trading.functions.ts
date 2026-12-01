@@ -57,7 +57,7 @@ export const openPosition = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     const { INSTRUMENT_MAP, displaySymbol } = await import("./instruments");
-    const { fetchPrice } = await import("./market.server");
+    const { fetchExecutionQuote } = await import("./market.server");
     // Clients cannot write wallets/positions directly; all values are derived here.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
@@ -80,70 +80,18 @@ export const openPosition = createServerFn({ method: "POST" })
     const { assertTradingAllowed } = await import("./risk-controls.server");
     await assertTradingAllowed(data.leverage, userId);
 
-    const submittedAt = Date.now();
-    const price = await fetchPrice(inst.symbol);
-    const acknowledgedAt = Date.now();
-    const notional = price * data.quantity;
-    const margin = notional / data.leverage;
-    const { resolveFeeRate, feeAmount, productFor } = await import("./vip-fees.server");
+    const quote = await fetchExecutionQuote(inst.symbol);
+    const { resolveFeeRate, productFor } = await import("./vip-fees.server");
     const feeRate = await resolveFeeRate(db, userId, productFor(inst.assetClass, data.leverage), "taker");
-    const fee = feeAmount(notional, feeRate);
-    const required = margin + fee;
-
-    const { data: wallet } = await supabase
-      .from("wallets")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("currency", inst.currency)
-      .maybeSingle();
-
-    if (!wallet) throw new Error(`No ${inst.currency} wallet found.`);
-    if (Number(wallet.balance) < required) {
-      throw new Error(
-        `Insufficient ${inst.currency} margin. Need ${required.toFixed(2)} (incl. ${fee.toFixed(2)} fee), have ${Number(wallet.balance).toFixed(2)}.`,
-      );
-    }
-
-    const { walletAdjust } = await import("./wallet-atomic.server");
-    await walletAdjust(db, userId, inst.currency, -required);
-
-    const { data: position, error } = await db
-      .from("positions")
-      .insert({
-        user_id: userId,
-        symbol: inst.symbol,
-        display_symbol: displaySymbol(inst.symbol),
-        asset_class: inst.assetClass,
-        side: data.side,
-        quantity: data.quantity,
-        entry_price: price,
-        leverage: data.leverage,
-        currency: inst.currency,
-        fees_paid: fee,
-      })
-      .select()
-      .single();
-
-    if (error) {
-      await walletAdjust(db, userId, inst.currency, required);
-      throw new Error(error.message);
-    }
-
-    const { recordExecution } = await import("./execution.server");
-    await recordExecution(db, {
-      userId,
-      refType: "position_open",
-      refId: position.id,
-      symbol: inst.symbol,
-      side: data.side,
-      requestedQty: data.quantity,
-      filledQty: data.quantity,
-      submittedAt,
-      acknowledgedAt,
-      filledAt: Date.now(),
+    // Atomic engine: locks the wallet, debits margin + opening fee, records the priced entry fill.
+    const { data: id, error } = await db.rpc("open_linear_trade", {
+      p_user: userId, p_kind: "position", p_symbol: inst.symbol, p_display: displaySymbol(inst.symbol),
+      p_asset: inst.assetClass, p_currency: inst.currency, p_side: data.side, p_size: data.quantity,
+      p_leverage: data.leverage, p_fee_rate: feeRate, p_quote: quote,
     });
-
-    return { id: position.id, entryPrice: price, margin, currency: inst.currency };
+    if (error) throw new Error(error.message);
+    const margin = (quote.price * data.quantity) / data.leverage;
+    return { id: id as string, entryPrice: quote.price, margin, currency: inst.currency };
   });
 
 export const closePosition = createServerFn({ method: "POST" })
@@ -151,7 +99,7 @@ export const closePosition = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => closeInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { fetchPrice } = await import("./market.server");
+    const { fetchExecutionQuote } = await import("./market.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
 
@@ -165,68 +113,15 @@ export const closePosition = createServerFn({ method: "POST" })
     if (!position) throw new Error("Position not found.");
     if (position.status === "closed") throw new Error("Position is already closed.");
 
-    const submittedAt = Date.now();
-    const price = await fetchPrice(position.symbol);
-    const acknowledgedAt = Date.now();
-    const entry = Number(position.entry_price);
-    const qty = Number(position.quantity);
-    const direction = position.side === "long" ? 1 : -1;
-    const grossPnl = (price - entry) * qty * direction;
-    const margin = (entry * qty) / Number(position.leverage);
-    const { resolveFeeRate, feeAmount, productFor } = await import("./vip-fees.server");
-    const closeRate = await resolveFeeRate(
-      db,
-      userId,
-      productFor(position.asset_class, Number(position.leverage)),
-      "taker",
-    );
-    const closeFee = feeAmount(price * qty, closeRate);
-    const pnl = grossPnl - closeFee;
-    const payout = Math.max(0, margin + pnl);
-
-    const { data: closed, error: closeError } = await db
-      .from("positions")
-      .update({
-        status: "closed",
-        exit_price: price,
-        realized_pnl: pnl,
-        fees_paid: Number((position as any).fees_paid ?? 0) + closeFee,
-        closed_at: new Date().toISOString(),
-      })
-      .eq("id", position.id)
-      .eq("user_id", userId)
-      .eq("status", "open")
-      .select("id");
-    if (closeError) throw new Error(closeError.message);
-    if (!closed || closed.length === 0) throw new Error("Position is already closed.");
-
-    const { data: wallet } = await db
-      .from("wallets")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("currency", position.currency)
-      .maybeSingle();
-
-    if (wallet) {
-      const { walletAdjust } = await import("./wallet-atomic.server");
-      await walletAdjust(db, userId, position.currency, payout);
-    }
-
-    const { recordExecution } = await import("./execution.server");
-    await recordExecution(db, {
-      userId,
-      refType: "position_close",
-      refId: position.id,
-      symbol: position.symbol,
-      side: position.side,
-      requestedQty: qty,
-      filledQty: qty,
-      submittedAt,
-      acknowledgedAt,
-      filledAt: Date.now(),
+    const quote = await fetchExecutionQuote(position.symbol);
+    const { resolveFeeRate, productFor } = await import("./vip-fees.server");
+    const closeRate = await resolveFeeRate(db, userId, productFor(position.asset_class, Number(position.leverage)), "taker");
+    const { data: r, error } = await db.rpc("settle_linear_trade", {
+      p_id: position.id, p_user: userId, p_quote: quote, p_close_rate: closeRate,
     });
-
-    return { exitPrice: price, pnl, currency: position.currency };
+    if (error) throw new Error(error.message);
+    if (r && r.settled === false) throw new Error("Position is already closed.");
+    return { exitPrice: quote.price, pnl: Number(r?.net_pnl ?? 0), currency: position.currency };
   });
 
 export const getWatchlist = createServerFn({ method: "POST" })

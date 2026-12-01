@@ -509,6 +509,47 @@ export async function fetchQuotes(symbols: string[]): Promise<Quote[]> {
   });
 }
 
+export type ExecutionQuote = {
+  symbol: string;
+  price: number;
+  source: "binance_trade" | "coinbase_trade" | "yahoo_regular_market";
+  reference: string;
+  observedAt: string;
+};
+
+/**
+ * Fresh, attributable price used as fill evidence by the atomic trading engine.
+ * Synthetic or stale prices are never returned.
+ */
+export async function fetchExecutionQuote(symbol: string): Promise<ExecutionQuote> {
+  const inst = INSTRUMENT_MAP[symbol];
+  if (!inst) throw new Error("Unknown instrument.");
+  const observedAt = new Date().toISOString();
+  if (inst.source === "binance") {
+    try {
+      const rows = await firstOk(
+        BINANCE_HOSTS.map((h) => `${h}/api/v3/ticker/price?symbol=${encodeURIComponent(symbol)}`),
+        (j: any) => j,
+      );
+      const price = Number(rows?.price);
+      if (price > 0 && Number.isFinite(price)) {
+        return { symbol, price, source: "binance_trade", reference: `binance:${symbol}:${Date.now()}`, observedAt };
+      }
+    } catch {
+      /* fall through to Coinbase */
+    }
+    const t = await fetchJson(`https://api.exchange.coinbase.com/products/${coinbaseProduct(symbol)}/ticker`);
+    const price = Number(t?.price);
+    if (!(price > 0)) throw new Error(`No live price available for ${symbol} right now.`);
+    return { symbol, price, source: "coinbase_trade", reference: `coinbase:${t.trade_id ?? Date.now()}`, observedAt };
+  }
+  const result = await yahooChart(symbol, "1d", "1d");
+  const meta = result?.meta ?? {};
+  const price = Number(meta.regularMarketPrice);
+  if (!(price > 0) || !Number.isFinite(price)) throw new Error(`No live price available for ${symbol} right now.`);
+  return { symbol, price, source: "yahoo_regular_market", reference: `yahoo:${symbol}:${meta.regularMarketTime ?? Date.now()}`, observedAt };
+}
+
 export async function fetchPrice(symbol: string): Promise<number> {
   const [quote] = await fetchQuotes([symbol]);
   if (!quote || quote.stale || !quote.price) {

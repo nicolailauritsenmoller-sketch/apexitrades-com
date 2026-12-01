@@ -1,56 +1,23 @@
-import { fetchPrice } from "./market.server";
+import { fetchExecutionQuote } from "./market.server";
 
-/** Settles one expired contract: compares entry vs expiry mark price and credits payouts. */
-export async function settleContractRow(supabase: any, db: any, userId: string, contract: any) {
-    const exit = await fetchPrice(contract.symbol);
-    const entry = Number(contract.entry_price);
-    const stake = Number(contract.stake);
-    const pct = Number(contract.payout_pct);
-    const leverage = Math.max(Number(contract.leverage ?? 1) || 1, 1);
-
-    // Settlement outcome can be overridden by an administrator, either for this
-    // single contract or globally for the account.
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("outcome_mode")
-      .eq("id", userId)
-      .maybeSingle();
-
-    // Platform-wide default applies when neither the contract nor the account
-    // carries an explicit override.
-    const { data: globalSetting } = await db
-      .from("platform_settings")
-      .select("value")
-      .eq("key", "trading")
-      .maybeSingle();
-    const globalDefault = (globalSetting?.value?.defaultOutcome ?? "normal") as string;
-
-    const override =
-      contract.outcome_override && contract.outcome_override !== "normal"
-        ? contract.outcome_override
-        : profile?.outcome_mode && profile.outcome_mode !== "normal"
-          ? profile.outcome_mode
-          : globalDefault;
-
-    let result: "win" | "loss" | "draw";
-    if (override === "force_win") result = "win";
-    else if (override === "force_loss") result = "loss";
-    else if (exit === entry) result = "draw";
-    else if ((exit > entry && contract.direction === "up") || (exit < entry && contract.direction === "down"))
-      result = "win";
-    else result = "loss";
-
-    const payout = result === "win" ? stake + (stake * pct * leverage) / 100 : result === "draw" ? stake : 0;
-
-    const { data: r, error: rpcError } = await db.rpc("settle_contract_atomic", {
-      p_id: contract.id, p_user: userId, p_exit: exit, p_result: result, p_payout: payout,
-    });
-    if (rpcError) throw new Error(rpcError.message);
-    // Already settled by a concurrent call - return the stored result.
-    return {
-      result: (r?.result ?? result) as typeof result,
-      exitPrice: Number(r?.exit_price ?? exit),
-      payout: Number(r?.payout ?? 0),
-      currency: (r?.currency ?? contract.currency) as string,
-    };
+/**
+ * Settles one expired timed contract through the atomic linear engine:
+ * P&L = quantity x (exit - entry) x direction, minus recorded fees.
+ * Payouts are never caller-calculated.
+ */
+export async function settleContractRow(_supabase: any, db: any, userId: string, contract: any) {
+  const quote = await fetchExecutionQuote(contract.symbol);
+  const { resolveFeeRate } = await import("./vip-fees.server");
+  const closeRate = await resolveFeeRate(db, userId, "scalp", "taker");
+  const { error } = await db.rpc("settle_linear_trade", {
+    p_id: contract.id, p_user: userId, p_quote: quote, p_close_rate: closeRate,
+  });
+  if (error) throw new Error(error.message);
+  const { data: row } = await db.from("contracts").select("result, exit_price, payout, currency").eq("id", contract.id).maybeSingle();
+  return {
+    result: (row?.result ?? "draw") as "win" | "loss" | "draw",
+    exitPrice: Number(row?.exit_price ?? quote.price),
+    payout: Number(row?.payout ?? 0),
+    currency: (row?.currency ?? contract.currency) as string,
+  };
 }

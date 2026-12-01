@@ -14,7 +14,7 @@ import {
   formatCountdown,
 } from "@/lib/contract-tiers";
 import { useScalpingRules } from "@/hooks/useScalpingRules";
-import { scalpingProfit, scalpingCommission, scalpingPairAllowed } from "@/lib/scalping-rules";
+import { scalpingCommission, scalpingPairAllowed } from "@/lib/scalping-rules";
 import { Button } from "@/components/ui/button";
 import { formatMoney, formatPrice } from "@/lib/instruments";
 import { AssetIcon } from "@/lib/asset-icons";
@@ -71,7 +71,7 @@ export function TimedContractPanel({
     onSuccess: (res) => {
       void logActivity("order", `Opened ${symbol} scalp contract`, { symbol, stake: Number(amount) });
       toast.success(
-        `Contract open at ${formatPrice(res.entryPrice, symbol)} · estimated return ${formatMoney(res.expectedProfit, res.currency)}`,
+        `Contract open at ${formatPrice(res.entryPrice, symbol)} · ${res.leverage}x leverage`,
       );
       queryClient.invalidateQueries({ queryKey: ["contracts"] });
       queryClient.invalidateQueries({ queryKey: ["portfolio"] });
@@ -231,7 +231,8 @@ export function TimedContractPanel({
   const aboveMax = !!tier && tier.max_trade_amount !== null && stake > Number(tier.max_trade_amount);
   const protocolFee = tier ? scalpingCommission(stake, tier.commission_pct) : 0;
   const overBalance = balance != null && stake + protocolFee > balance;
-  const expectedProfit = tier ? scalpingProfit(stake, Number(tier.roi_pct), leverage) : 0;
+  const notional = stake * leverage;
+  const pnlPerPct = notional / 100;
   const disabled = !tier || rules.isError || rules.isPending || belowMin || aboveMax || overBalance || placeMutation.isPending;
 
   return (
@@ -319,13 +320,8 @@ export function TimedContractPanel({
             {tier ? Number(tier.min_trade_amount).toLocaleString("en-US") : "-"} {CONTRACT_CURRENCY}
           </span>
           <span className="mx-1.5 text-border">|</span>
-          Est. return{" "}
-          <span className="num text-bull">{tier ? `${Number(tier.roi_pct) * leverage}%` : "-"}</span>
-          <span className="mx-1.5 text-border">|</span>
-          Est. payout{" "}
-          <span className="num text-foreground">
-            +{formatMoney(expectedProfit, CONTRACT_CURRENCY)}
-          </span>
+          Leverage{" "}
+          <span className="num text-foreground">{leverage}x</span>
         </div>
 
         <label className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -357,12 +353,12 @@ export function TimedContractPanel({
         <dl className="mb-3 space-y-1.5 border-t border-border pt-3 text-xs">
           <div className="flex justify-between"><dt className="text-muted-foreground">Protocol commission ({tier?.commission_pct ?? 0}%)</dt><dd className="num">{formatMoney(protocolFee, CONTRACT_CURRENCY)}</dd></div>
           <div className="flex justify-between">
-            <dt className="text-muted-foreground">Estimated return</dt>
-            <dd className="num text-bull">+{formatMoney(expectedProfit, CONTRACT_CURRENCY)}</dd>
+            <dt className="text-muted-foreground">Position notional</dt>
+            <dd className="num">{formatMoney(notional, CONTRACT_CURRENCY)}</dd>
           </div>
           <div className="flex justify-between">
-            <dt className="text-muted-foreground">Payout on win</dt>
-            <dd className="num">{formatMoney(stake + expectedProfit, CONTRACT_CURRENCY)}</dd>
+            <dt className="text-muted-foreground">P&amp;L per 1% price move</dt>
+            <dd className="num">±{formatMoney(pnlPerPct, CONTRACT_CURRENCY)}</dd>
           </div>
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Max loss</dt>

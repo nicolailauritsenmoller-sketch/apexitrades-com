@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { validateScalpingOrder, scalpingProfit, scalpingCommission, SCALPING_RULE_COLUMNS } from "./scalping-rules";
+import { validateScalpingOrder, SCALPING_RULE_COLUMNS } from "./scalping-rules";
 
 const placeInput = z.object({
   symbol: z.string().max(20),
@@ -75,7 +75,7 @@ export const placeContract = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     const { INSTRUMENT_MAP, displaySymbol } = await import("./instruments");
     const { CONTRACT_CURRENCY } = await import("./contract-tiers");
-    const { fetchPrice } = await import("./market.server");
+    const { fetchExecutionQuote } = await import("./market.server");
     // Financial writes bypass the caller's token: clients have no write access
     // to wallets/contracts, so every value here is derived server-side.
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -102,75 +102,24 @@ export const placeContract = createServerFn({ method: "POST" })
     if (tierResult.error) throw new Error("Unable to load current trading terms.");
     const tier = validateScalpingOrder(tierResult.data, data);
 
-    const { resolveFeeRate, feeAmount } = await import("./vip-fees.server");
-    const fee = feeAmount(data.stake, await resolveFeeRate(db, userId, "scalp", "taker")) + scalpingCommission(data.stake, tier.commission_pct);
-    const required = data.stake + fee;
-
-    const { data: wallet } = await supabase
-      .from("wallets")
-      .select("*")
-      .eq("user_id", userId)
-      .eq("currency", CONTRACT_CURRENCY)
-      .maybeSingle();
-
-    if (!wallet) throw new Error(`No ${CONTRACT_CURRENCY} wallet found.`);
-    if (Number(wallet.balance) < required) {
-      throw new Error(
-        `Insufficient ${CONTRACT_CURRENCY} balance. Need ${required.toFixed(2)}, have ${Number(wallet.balance).toFixed(2)}.`,
-      );
-    }
-
-    const submittedAt = Date.now();
-    const price = await fetchPrice(inst.symbol);
-    const acknowledgedAt = Date.now();
-
-    // The tier guard atomically reserves payout capacity and debits stake plus fees.
-    const expiresAt = new Date(Date.now() + tier.duration_seconds * 1000).toISOString();
-
-    const { data: contract, error } = await db
-      .from("contracts")
-      .insert({
-        user_id: userId,
-        symbol: inst.symbol,
-        display_symbol: displaySymbol(inst.symbol),
-        direction: data.direction,
-        stake: data.stake,
-        currency: CONTRACT_CURRENCY,
-        duration_seconds: tier.duration_seconds,
-        payout_pct: Number(tier.roi_pct),
-        tier_id: tier.id,
-        tier_version: tier.updated_at,
-        entry_price: price,
-        expires_at: expiresAt,
-        fee_paid: fee,
-        leverage: data.leverage,
-      })
-      .select()
-      .single();
-
-    if (error) {
-      throw new Error(error.message);
-    }
-
-    const { recordExecution } = await import("./execution.server");
-    await recordExecution(db, {
-      userId,
-      refType: "contract",
-      refId: contract.id,
-      symbol: inst.symbol,
-      side: data.direction,
-      requestedQty: data.stake,
-      filledQty: data.stake,
-      submittedAt,
-      acknowledgedAt,
-      filledAt: Date.now(),
+    const { resolveFeeRate } = await import("./vip-fees.server");
+    const feeRate = await resolveFeeRate(db, userId, "scalp", "taker");
+    const quote = await fetchExecutionQuote(inst.symbol);
+    // Margin = stake; notional = stake x leverage; quantity = notional / entry fill.
+    const { data: id, error } = await db.rpc("open_linear_trade", {
+      p_user: userId, p_kind: "contract", p_symbol: inst.symbol, p_display: displaySymbol(inst.symbol),
+      p_asset: inst.assetClass, p_currency: CONTRACT_CURRENCY, p_side: data.direction === "up" ? "long" : "short",
+      p_size: data.stake, p_leverage: data.leverage, p_fee_rate: feeRate, p_quote: quote,
+      p_tier: tier.id, p_version: tier.updated_at,
     });
+    if (error) throw new Error(error.message);
+    const { data: contract } = await db.from("contracts").select("expires_at").eq("id", id).maybeSingle();
 
     return {
-      id: contract.id,
-      entryPrice: price,
-      expiresAt: contract.expires_at,
-      expectedProfit: scalpingProfit(data.stake, Number(tier.roi_pct), data.leverage),
+      id: id as string,
+      entryPrice: quote.price,
+      expiresAt: contract?.expires_at as string,
+      expectedProfit: null as number | null,
       leverage: data.leverage,
       currency: CONTRACT_CURRENCY,
     };
