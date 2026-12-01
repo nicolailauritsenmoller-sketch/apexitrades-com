@@ -125,7 +125,6 @@ export function TimedContractPanel({
         result: res.result,
         openedAt: c.openedAt,
         closedAt: closedAt ?? new Date().toISOString(),
-        balanceBefore: balance,
       }),
     );
     if (res.result === "win") {
