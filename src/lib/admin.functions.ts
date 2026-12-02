@@ -440,6 +440,7 @@ export const setUserOutcomeMode = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
+    if (data.mode !== "normal") throw new Error("Forced outcomes are disabled for real-money execution.");
     const { data: prev } = await context.supabase
       .from("profiles").select("outcome_mode").eq("id", data.userId).maybeSingle();
     const { error } = await context.supabase
@@ -466,6 +467,7 @@ export const setContractOutcomeMode = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const db = await privileged();
+    if (data.mode !== "normal") throw new Error("Forced outcomes are disabled for real-money execution.");
     const { data: prev } = await db
       .from("contracts").select("outcome_override,user_id,display_symbol").eq("id", data.contractId).maybeSingle();
     const { error } = await db
@@ -1499,6 +1501,7 @@ export const savePlatformSetting = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await assertAdmin(context);
     const db = await privileged();
+    if (data.key === "trading" && data.value["defaultOutcome"] && data.value["defaultOutcome"] !== "normal") throw new Error("Forced outcomes are disabled for real-money execution.");
     const { data: prev } = await db.from("platform_settings").select("value").eq("key", data.key).maybeSingle();
     const { error } = await db
       .from("platform_settings")

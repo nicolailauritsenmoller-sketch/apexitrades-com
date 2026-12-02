@@ -26,6 +26,9 @@ export const getPortfolio = createServerFn({ method: "POST" })
         .limit(100),
     ]);
 
+    if (positions.error || wallets.error || profile.error) throw new Error("Portfolio could not be loaded.");
+    const { settlementMap } = await import("./trade-evidence.server");
+    const evidence = await settlementMap(supabase, userId, (positions.data ?? []).map(p => p.id));
     return {
       profile: profile.data,
       wallets: (wallets.data ?? []).map((w) => ({
@@ -38,6 +41,8 @@ export const getPortfolio = createServerFn({ method: "POST" })
         displaySymbol: p.display_symbol,
         assetClass: p.asset_class,
         side: p.side,
+        settlement: evidence.get(p.id) ?? null,
+        feesPaid: Number(p.fees_paid),
         quantity: Number(p.quantity),
         entryPrice: Number(p.entry_price),
         exitPrice: p.exit_price == null ? null : Number(p.exit_price),
@@ -111,7 +116,7 @@ export const closePosition = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (!position) throw new Error("Position not found.");
-    if (position.status === "closed") throw new Error("Position is already closed.");
+    if (position.status !== "closed") {
 
     const quote = await fetchExecutionQuote(position.symbol);
     const { resolveFeeRate, productFor } = await import("./vip-fees.server");
@@ -120,8 +125,11 @@ export const closePosition = createServerFn({ method: "POST" })
       p_id: position.id, p_user: userId, p_quote: quote, p_close_rate: closeRate,
     });
     if (error) throw new Error(error.message);
-    if (r && r.settled === false) throw new Error("Position is already closed.");
-    return { exitPrice: quote.price, pnl: Number(r?.net_pnl ?? 0), currency: position.currency };
+    }
+    const { settlementMap } = await import("./trade-evidence.server");
+    const settlement = (await settlementMap(supabase, userId, [position.id])).get(position.id);
+    if (!settlement || settlement.netPnl == null || settlement.averageExit == null) throw new Error("Settlement evidence unavailable; reconciliation required.");
+    return { exitPrice: settlement.averageExit, pnl: settlement.netPnl, currency: position.currency, settlement, closedAt: settlement.settledAt };
   });
 
 export const getWatchlist = createServerFn({ method: "POST" })

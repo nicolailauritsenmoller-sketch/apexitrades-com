@@ -61,8 +61,8 @@ export function buildHistory(positions: PositionRow[], contracts: ContractRow[])
   const fromPositions = positions
     .filter((p) => p.status === "closed" && p.exitPrice != null)
     .map<HistoryEntry>((p) => {
-      const pnl = p.realizedPnl ?? 0;
-      const margin = (p.entryPrice * p.quantity) / Math.max(p.leverage, 1);
+      const pnl = p.settlement?.netPnl ?? p.realizedPnl ?? 0;
+      const margin = p.settlement?.initialMargin ?? (p.entryPrice * p.quantity) / Math.max(p.leverage, 1);
       return {
         key: `pos-${p.id}`,
         kind: "position",
@@ -90,6 +90,8 @@ export function buildHistory(positions: PositionRow[], contracts: ContractRow[])
           leverage: p.leverage,
           currency: p.currency,
           pnl,
+          feesPaid: p.feesPaid,
+          settlement: p.settlement,
           openedAt: p.openedAt,
           closedAt: p.closedAt ?? p.openedAt,
         }),
@@ -99,7 +101,7 @@ export function buildHistory(positions: PositionRow[], contracts: ContractRow[])
   const fromContracts = contracts
     .filter((c) => c.status === "settled" && c.exitPrice != null)
     .map<HistoryEntry>((c) => {
-      const pnl = (c.payout ?? 0) - c.stake;
+      const pnl = c.settlement?.netPnl ?? (c.payout ?? 0) - c.stake - c.feePaid;
       return {
         key: `ctr-${c.id}`,
         kind: "contract",
@@ -107,7 +109,7 @@ export function buildHistory(positions: PositionRow[], contracts: ContractRow[])
         displaySymbol: c.displaySymbol,
         sideLabel: c.direction === "up" ? "Buy / Long" : "Sell / Short",
         isLong: c.direction === "up",
-        leverage: 1,
+        leverage: c.leverage,
         entryPrice: c.entryPrice,
         exitPrice: c.exitPrice ?? 0,
         size: c.stake,
@@ -122,6 +124,9 @@ export function buildHistory(positions: PositionRow[], contracts: ContractRow[])
           displaySymbol: c.displaySymbol,
           direction: c.direction,
           stake: c.stake,
+          leverage: c.leverage,
+          feePaid: c.feePaid,
+          settlement: c.settlement,
           currency: c.currency,
           entryPrice: c.entryPrice,
           exitPrice: c.exitPrice ?? c.entryPrice,

@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { formatMoney, formatPrice } from "@/lib/instruments";
 import { AssetIcon } from "@/lib/asset-icons";
 import { TradeCloseSummary } from "@/components/TradeCloseSummary";
-import { buildContractSummary, type TradeSummary } from "@/lib/trade-summary";
+import { buildContractSummary, type TradeSummary, linearGrossPnl } from "@/lib/trade-summary";
 import { LivePnl } from "@/components/LivePnl";
 import { useQuotes } from "@/hooks/useMarket";
 import { logActivity } from "@/lib/telemetry";
@@ -106,7 +106,7 @@ export function TimedContractPanel({
 
   const showSettled = (
     c: ContractRow,
-    res: { result: "win" | "loss" | "draw"; exitPrice: number; payout: number; currency: string },
+    res: { result: "win" | "loss" | "draw"; exitPrice: number; payout: number; currency: string; settlement?: ContractRow["settlement"]; settledAt?: string | null },
     closedAt?: string | null,
   ) => {
     if (wasShown(c.id)) return;
@@ -118,22 +118,21 @@ export function TimedContractPanel({
         displaySymbol: c.displaySymbol,
         direction: c.direction,
         stake: c.stake,
+        leverage: c.leverage,
+        feePaid: c.feePaid,
+        settlement: res.settlement ?? c.settlement,
         currency: res.currency,
         entryPrice: c.entryPrice,
         exitPrice: res.exitPrice,
         payout: res.payout,
         result: res.result,
         openedAt: c.openedAt,
-        closedAt: closedAt ?? new Date().toISOString(),
+        closedAt: res.settledAt ?? closedAt ?? new Date().toISOString(),
       }),
     );
-    if (res.result === "win") {
-      toast.success(`Contract closed · payout ${formatMoney(res.payout, res.currency)}`);
-    } else if (res.result === "draw") {
-      toast(`Contract closed · stake refunded`);
-    } else {
-      toast.error(`Contract closed · -${formatMoney(c.stake, res.currency)}`);
-    }
+    const net = res.settlement?.netPnl ?? c.settlement?.netPnl ?? res.payout - c.stake - c.feePaid;
+    toast(`Timed trade closed - net P/L ${net >= 0 ? "+" : ""}${formatMoney(net, res.currency)}`);
+
   };
 
   const settlingRef = useRef<Set<string>>(new Set());
@@ -143,12 +142,12 @@ export function TimedContractPanel({
       const c = (contracts.data ?? []).find((row) => row.id === id);
       if (c) showSettled(c, res);
       // Move the card to Settled immediately, then reconcile with the server.
-      const settledAt = new Date().toISOString();
+      const settledAt = res.settledAt ?? new Date().toISOString();
       queryClient.setQueriesData({ queryKey: ["contracts"] }, (old: unknown) =>
         Array.isArray(old)
           ? old.map((row: ContractRow) =>
               row.id === id
-                ? { ...row, status: "settled" as const, result: res.result, exitPrice: res.exitPrice, payout: res.payout, settledAt }
+                ? { ...row, status: "settled" as const, result: res.result, exitPrice: res.exitPrice, payout: res.payout, settlement: res.settlement, reconciliationRequired: false, settledAt }
                 : row,
             )
           : old,
@@ -157,9 +156,9 @@ export function TimedContractPanel({
       queryClient.invalidateQueries({ queryKey: ["portfolio-value"] });
       queryClient.invalidateQueries({ queryKey: ["portfolio"] });
     },
-    onError: (_e, id) => {
-      // Retry shortly instead of leaving the card stuck on "Settling...".
-      setTimeout(() => settlingRef.current.delete(id), 300);
+    onError: (e: Error) => {
+      toast.error(e.message);
+      void queryClient.invalidateQueries({ queryKey: ["contracts"] });
     },
   });
 
@@ -211,7 +210,7 @@ export function TimedContractPanel({
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = [];
     for (const c of openContracts) {
-      if (settlingRef.current.has(c.id)) continue;
+      if (settlingRef.current.has(c.id) || c.reconciliationRequired) continue;
       const wait = Math.max(0, localExpiryOf(c) - Date.now());
       timers.push(
         setTimeout(() => {
@@ -440,22 +439,10 @@ function ContractCard({
   const left = Math.min(total, expiry - now);
   const progress = Math.min(100, Math.max(0, ((total - left) / total) * 100));
   const lev = contract.leverage ?? 1;
-  const profit = (contract.stake * contract.payoutPct * lev) / 100;
   const expired = left <= 0;
-  // Dynamic unrealized P/L, always on the contract's financial scale: a move in
-  // favor ramps smoothly from 0 to the full expected payout, an adverse move
-  // ramps from 0 to the full stake at risk. Normalized against the payout
-  // percentage so raw spot deltas never surface as the P/L figure.
-  const livePnl = (() => {
-    if (mark == null || contract.entryPrice <= 0) return null;
-    const move = (mark - contract.entryPrice) / contract.entryPrice;
-    const signed = contract.direction === "up" ? move : -move;
-    if (signed === 0) return 0;
-    // A relative move equal to the payout % reaches full payout / full loss.
-    const scale = contract.payoutPct > 0 ? contract.payoutPct / 100 / lev : 0.1;
-    const progress = Math.min(1, Math.abs(signed) / scale);
-    return signed > 0 ? profit * progress : -contract.stake * progress;
-  })();
+  const livePnl = mark != null && contract.settlement
+    ? linearGrossPnl(contract.settlement.quantity, contract.settlement.averageEntry, mark, contract.direction === "up")
+    : null;
 
   const sideLabel = contract.direction === "up" ? "Buy / Long" : "Sell / Short";
   const sideClass = contract.direction === "up" ? "text-bull" : "text-bear";
@@ -469,7 +456,7 @@ function ContractCard({
           <span className={sideClass}>{sideLabel}</span>
         </span>
         <span className="num tabular-nums">
-          {left > 0 ? formatCountdown(left) : "Settling..."}
+          {left > 0 ? formatCountdown(left) : contract.reconciliationRequired ? "Review required" : "Settling..."}
         </span>
       </div>
       <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted">
@@ -491,7 +478,7 @@ function ContractCard({
           {mark != null && <> · mark {formatPrice(mark, contract.symbol)}</>}
         </span>
         <span className="flex shrink-0 items-center gap-1">
-          <span className="uppercase tracking-wider">{expired ? "Final" : "Live P/L"}</span>
+          <span className="uppercase tracking-wider">{expired ? "Unrealized" : "Gross P/L"}</span>
           <LivePnl value={livePnl} currency={contract.currency} live={!expired} />
         </span>
       </div>
@@ -500,7 +487,7 @@ function ContractCard({
 }
 
 function SettledCard({ contract: c }: { contract: ContractRow }) {
-  const pnl = (c.payout ?? 0) - c.stake;
+  const pnl = c.settlement?.netPnl ?? (c.payout ?? 0) - c.stake - c.feePaid;
   const win = c.result === "win";
   const loss = c.result === "loss";
   const delta = c.exitPrice != null ? c.exitPrice - c.entryPrice : null;
@@ -523,11 +510,7 @@ function SettledCard({ contract: c }: { contract: ContractRow }) {
           </span>
         </span>
         <span className={`num font-bold ${win ? "text-bull" : loss ? "text-bear" : "text-muted-foreground"}`}>
-          {win
-            ? `+${pnl.toFixed(2)} ${c.currency}`
-            : loss
-              ? `-${c.stake.toFixed(2)} ${c.currency} (-100%)`
-              : `0.00 ${c.currency} (Refund)`}
+          {`${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} ${c.currency}` }
         </span>
       </div>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-0.5 sm:grid-cols-2">
@@ -537,7 +520,7 @@ function SettledCard({ contract: c }: { contract: ContractRow }) {
         {row("Settlement Price", c.exitPrice != null ? formatPrice(c.exitPrice, c.symbol) : "-")}
         {row(
           "Mark Delta",
-          delta != null ? `${delta >= 0 ? "+" : "-"}${formatPrice(Math.abs(delta), c.symbol)} (${deltaPct! >= 0 ? "+" : "-"}${Math.abs(deltaPct!).toFixed(3)}%)` : "-",
+          delta != null && deltaPct != null ? `${delta >= 0 ? "+" : "-"}${formatPrice(Math.abs(delta), c.symbol)} (${deltaPct >= 0 ? "+" : "-"}${Math.abs(deltaPct).toFixed(3)}%)` : "-",
         )}
         {row("Investment", formatMoney(c.stake, c.currency))}
         {row("Settled", c.settledAt ? new Date(c.settledAt).toLocaleString() : "-")}

@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -7,10 +6,9 @@ import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { TradeSnapshotChart } from "@/components/TradeSnapshotChart";
 import { AssetIcon } from "@/lib/asset-icons";
-import { getContracts } from "@/lib/contracts.functions";
 import { formatMoney, formatPrice } from "@/lib/instruments";
-import { buildContractSummary, buildPositionSummary, type TradeSummary } from "@/lib/trade-summary";
-import { getPortfolio } from "@/lib/trading.functions";
+import type { TradeSummary } from "@/lib/trade-summary";
+import { getTradeReceipt } from "@/lib/trade-receipts.functions";
 
 export const Route = createFileRoute("/_authenticated/history/orders/$orderId")({
   head: () => ({
@@ -25,10 +23,6 @@ export const Route = createFileRoute("/_authenticated/history/orders/$orderId")(
   }),
   component: OrderDetailsPage,
 });
-
-function orderCode(id: string) {
-  return `ORD-${id.slice(0, 8).toUpperCase()}`;
-}
 
 function toCsv(summary: TradeSummary) {
   const rows = ["Section,Metric,Value"];
@@ -51,51 +45,12 @@ function downloadCsv(summary: TradeSummary) {
 
 function OrderDetailsPage() {
   const { orderId } = Route.useParams();
-  const fetchPortfolio = useServerFn(getPortfolio);
-  const fetchContracts = useServerFn(getContracts);
+  const fetchReceipt = useServerFn(getTradeReceipt);
   const data = useQuery({
     queryKey: ["order-details", orderId],
-    queryFn: async () => {
-      const [portfolio, contracts] = await Promise.all([fetchPortfolio(), fetchContracts()]);
-      return { portfolio, contracts };
-    },
+    queryFn: () => fetchReceipt({ data: { id: orderId } }),
   });
-
-  const summary = useMemo(() => {
-    const position = data.data?.portfolio.positions.find((item) => orderCode(item.id) === orderId && item.status === "closed" && item.exitPrice != null);
-    if (position && position.exitPrice != null) {
-      return buildPositionSummary({
-        id: position.id,
-        symbol: position.symbol,
-        displaySymbol: position.displaySymbol,
-        side: position.side,
-        quantity: position.quantity,
-        entryPrice: position.entryPrice,
-        exitPrice: position.exitPrice,
-        leverage: position.leverage,
-        currency: position.currency,
-        pnl: position.realizedPnl ?? 0,
-        openedAt: position.openedAt,
-        closedAt: position.closedAt ?? position.openedAt,
-      });
-    }
-    const contract = data.data?.contracts.find((item) => orderCode(item.id) === orderId && item.status === "settled" && item.exitPrice != null);
-    if (!contract || contract.exitPrice == null) return null;
-    return buildContractSummary({
-      id: contract.id,
-      symbol: contract.symbol,
-      displaySymbol: contract.displaySymbol,
-      direction: contract.direction,
-      stake: contract.stake,
-      currency: contract.currency,
-      entryPrice: contract.entryPrice,
-      exitPrice: contract.exitPrice,
-      payout: contract.payout ?? 0,
-      result: contract.result ?? "draw",
-      openedAt: contract.openedAt,
-      closedAt: contract.settledAt ?? contract.expiresAt,
-    });
-  }, [data.data, orderId]);
+  const summary = data.data;
 
   return (
     <AppShell>
@@ -134,7 +89,7 @@ function OrderDetailsPage() {
                     {summary.netPnl >= 0 ? "+" : "-"}{formatMoney(Math.abs(summary.netPnl), summary.currency)}
                   </p>
                   <p className="num mt-2 text-sm text-muted-foreground">
-                    ROI {summary.profitPct >= 0 ? "+" : ""}{summary.profitPct.toFixed(2)}% · {formatPrice(summary.entryPrice, summary.symbol)} → {formatPrice(summary.exitPrice, summary.symbol)}
+                    ROI {summary.roiPct >= 0 ? "+" : ""}{summary.roiPct.toFixed(2)}% · {formatPrice(summary.entryPrice, summary.symbol)} → {formatPrice(summary.exitPrice, summary.symbol)}
                   </p>
                 </div>
                 <div className="rounded-lg border border-border bg-surface px-2"><TradeSnapshotChart summary={summary} /></div>

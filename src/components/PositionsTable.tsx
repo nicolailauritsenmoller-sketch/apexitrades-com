@@ -8,7 +8,7 @@ import { formatMoney, formatPrice } from "@/lib/instruments";
 import { AssetIcon } from "@/lib/asset-icons";
 import type { Quote } from "@/lib/market-types";
 import { TradeCloseSummary } from "@/components/TradeCloseSummary";
-import { buildPositionSummary, type TradeSummary } from "@/lib/trade-summary";
+import { buildPositionSummary, type TradeSummary, type SettlementRecord } from "@/lib/trade-summary";
 import { LivePnl } from "@/components/LivePnl";
 
 export type PositionRow = {
@@ -25,6 +25,8 @@ export type PositionRow = {
   realizedPnl: number | null;
   openedAt: string;
   closedAt: string | null;
+  settlement?: SettlementRecord | null;
+  feesPaid?: number;
 };
 
 export function unrealizedPnl(p: PositionRow, price?: number) {
@@ -65,8 +67,9 @@ export function PositionsTable({
             leverage: p.leverage,
             currency: res.currency,
             pnl: res.pnl,
+            settlement: res.settlement,
             openedAt: p.openedAt,
-            closedAt: new Date().toISOString(),
+            closedAt: res.closedAt ?? new Date().toISOString(),
           }),
         );
       }

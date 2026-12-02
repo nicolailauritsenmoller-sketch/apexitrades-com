@@ -8,7 +8,7 @@ import { formatMoney, formatPrice } from "@/lib/instruments";
 import type { Quote } from "@/lib/market-types";
 import { getContracts, type ContractRow } from "@/lib/contracts.functions";
 import { formatCountdown } from "@/lib/contract-tiers";
-import { buildContractSummary, type TradeSummary } from "@/lib/trade-summary";
+import { buildContractSummary, type TradeSummary, linearGrossPnl } from "@/lib/trade-summary";
 import { TradeCloseSummary } from "@/components/TradeCloseSummary";
 import { LivePnl } from "@/components/LivePnl";
 
@@ -129,7 +129,7 @@ export function MobileTradeTabs({
             {settled.length > 0 && (
               <ul className="space-y-1.5 p-3 text-xs">
                 {settled.map((c) => {
-                  const net = (c.payout ?? 0) - c.stake;
+                  const net = c.settlement?.netPnl ?? (c.payout ?? 0) - c.stake - c.feePaid;
                   return (
                     <li key={c.id}>
                       <button
@@ -142,6 +142,9 @@ export function MobileTradeTabs({
                               displaySymbol: c.displaySymbol,
                               direction: c.direction,
                               stake: c.stake,
+                              leverage: c.leverage,
+                              feePaid: c.feePaid,
+                              settlement: c.settlement,
                               currency: c.currency,
                               entryPrice: c.entryPrice,
                               exitPrice: c.exitPrice ?? c.entryPrice,
@@ -230,15 +233,9 @@ function ContractPositionRow({
 }) {
   const left = new Date(contract.expiresAt).getTime() - now;
   const settling = left <= 0;
-  const profit = (contract.stake * contract.payoutPct) / 100;
-  const livePnl =
-    mark == null
-      ? null
-      : mark === contract.entryPrice
-        ? 0
-        : (contract.direction === "up" ? mark > contract.entryPrice : mark < contract.entryPrice)
-          ? profit
-          : -contract.stake;
+  const livePnl = mark != null && contract.settlement
+    ? linearGrossPnl(contract.settlement.quantity, contract.settlement.averageEntry, mark, contract.direction === "up")
+    : null;
 
   return (
     <li className="flex items-center justify-between gap-3 p-3 text-xs">
@@ -260,7 +257,7 @@ function ContractPositionRow({
       <span className="shrink-0 text-right">
         <span className="num flex items-center justify-end gap-1 tabular-nums text-muted-foreground">
           <Timer className="size-3" />
-          {settling ? "Settling…" : formatCountdown(left)}
+          {settling ? contract.reconciliationRequired ? "Review required" : "Settling…" : formatCountdown(left)}
         </span>
         <span className="mt-0.5 block">
           <LivePnl value={livePnl} currency={contract.currency} live={!settling} />

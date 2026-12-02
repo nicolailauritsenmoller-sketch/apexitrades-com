@@ -29,7 +29,7 @@ export function TradeCloseSummary({
   const pnlText = `${positive ? "+" : "-"}${formatMoney(Math.abs(summary.netPnl), summary.currency)}`;
 
   const sharePnl = async () => {
-    const text = `${summary.pair} ${summary.side} · ${pnlText} (${summary.profitPct >= 0 ? "+" : ""}${summary.profitPct.toFixed(2)}% ROI)`;
+    const text = `${summary.pair} ${summary.side} · ${pnlText} (${summary.roiPct >= 0 ? "+" : ""}${summary.roiPct.toFixed(2)}% ROI)`;
     if (navigator.share) {
       try {
         await navigator.share({ title: "Trade result", text });
@@ -85,7 +85,7 @@ export function TradeCloseSummary({
             <p className={`num mt-1 text-4xl font-bold ${positive ? "text-bull" : "text-bear"}`}>{pnlText}</p>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span className={`num font-semibold ${positive ? "text-bull" : "text-bear"}`}>
-                ROI {summary.profitPct >= 0 ? "+" : ""}{summary.profitPct.toFixed(2)}%
+                ROI {summary.roiPct >= 0 ? "+" : ""}{summary.roiPct.toFixed(2)}%
               </span>
               <span className="num">
                 {formatPrice(summary.entryPrice, summary.symbol)} → {formatPrice(summary.exitPrice, summary.symbol)}
@@ -104,7 +104,8 @@ export function TradeCloseSummary({
               <BreakdownRow label="Trading Pair" value={summary.pair} />
               <BreakdownRow label="Side" value={`${summary.side} (${summary.leverage}x)`} />
               <BreakdownRow label="Entry Price vs. Exit Price" value={`${formatPrice(summary.entryPrice, summary.symbol)} → ${formatPrice(summary.exitPrice, summary.symbol)}`} />
-              <BreakdownRow label="Settled Amount" value={formatMoney(summary.settledAmount, summary.currency)} />
+              <BreakdownRow label="Initial Margin" value={formatMoney(summary.settledAmount, summary.currency)} />
+              <BreakdownRow label="Evidence" value={summary.reconciliationRequired ? "Legacy - reconciliation required" : "Recorded linear settlement"} />
               <BreakdownRow label="Total Fees" value={formatMoney(summary.totalFees, summary.currency)} />
               <BreakdownRow label="Close Reason" value={settlementReason(summary.closeReason)} />
             </dl>
@@ -124,7 +125,7 @@ export function TradeCloseSummary({
             onClick={() => {
               if (onViewHistory) return onViewHistory();
               onClose();
-              navigate({ to: "/history/orders/$orderId", params: { orderId: summary.orderId } });
+              navigate({ to: "/history/orders/$orderId", params: { orderId: summary.tradeId } });
             }}
           >
             <History /> View History

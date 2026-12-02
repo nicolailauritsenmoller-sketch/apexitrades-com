@@ -568,6 +568,13 @@
       "when": 1795480139861,
       "tag": "0080_linear_trading_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796172478970,
+      "tag": "0081_complete_linear_settlement_guards",
+      "breakpoints": true
     }
   ]
 }

@@ -20,6 +20,8 @@ export type TradeSummary = {
   grossPnl: number;
   netPnl: number;
   profitPct: number;
+  roiPct: number;
+  reconciliationRequired: boolean;
   settledAmount: number;
   leverage: number;
   totalFees: number;
@@ -53,6 +55,7 @@ export type SettlementRecord = {
   balanceAfterClose: number | null;
   priceSource: string;
   closeReason: string | null;
+  settledAt: string | null;
 };
 
 export function mapSettlement(row: any): SettlementRecord | null {
@@ -65,7 +68,7 @@ export function mapSettlement(row: any): SettlementRecord | null {
     adjustments: Number(row.adjustments), grossPnl: n(row.gross_pnl), netPnl: n(row.net_pnl), roiPct: n(row.roi_pct),
     walletCredit: n(row.wallet_credit), balanceBeforeOpen: Number(row.balance_before_open), balanceAfterOpen: Number(row.balance_after_open),
     balanceBeforeClose: n(row.balance_before_close), balanceAfterClose: n(row.balance_after_close),
-    priceSource: String(row.price_source), closeReason: row.close_reason ?? null,
+    priceSource: String(row.price_source), closeReason: row.close_reason ?? null, settledAt: row.settled_at ?? null,
   };
 }
 
@@ -196,6 +199,7 @@ function assemble(c: Common): TradeSummary {
       rows: [
         ["Gross P&L", money(grossPnl)],
         ["Net P&L", money(netPnl)],
+        ["Adjustments", s ? money(s.adjustments) : NOT_RECORDED],
         ["Profit % of notional", pct(profitPct)],
         ["ROI % on margin", pct(roi)],
       ],
@@ -251,11 +255,13 @@ function assemble(c: Common): TradeSummary {
     grossPnl,
     netPnl,
     profitPct,
-    settledAmount: notional,
+    roiPct: roi,
+    reconciliationRequired: !s,
+    settledAmount: margin,
     leverage,
     totalFees,
     openedAt: c.openedAt,
-    closedAt: c.closedAt,
+    closedAt: s?.settledAt ?? c.closedAt,
     path,
     sections,
     timeline,
@@ -286,7 +292,7 @@ export function buildPositionSummary(args: {
     side: args.side === "long" ? "Long" : "Short",
     isLong: args.side === "long",
     currency: args.currency,
-    marketType: args.leverage > 1 ? "Margin" : "Spot",
+    marketType: "Linear margin",
     openedAt: args.openedAt,
     closedAt: args.closedAt,
     closeReason: "Manual Close",

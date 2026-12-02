@@ -24,6 +24,7 @@ export const getContracts = createServerFn({ method: "POST" })
       .select("*")
       .eq("user_id", context.userId)
       .eq("status", "open")
+      .eq("engine_version", "linear_v1")
       .lt("expires_at", new Date(Date.now() - 5000).toISOString())
       .limit(20);
     if (expired && expired.length > 0) {
@@ -38,14 +39,23 @@ export const getContracts = createServerFn({ method: "POST" })
       }
     }
 
-    const { data } = await context.supabase
+    const { data, error } = await context.supabase
       .from("contracts")
       .select("*")
       .eq("user_id", context.userId)
       .order("opened_at", { ascending: false })
       .limit(60);
 
+    if (error) throw new Error("Contracts could not be loaded.");
+    const { settlementMap } = await import("./trade-evidence.server");
+    const evidence = await settlementMap(context.supabase, context.userId, (data ?? []).map(c => c.id));
+    const { data: reconciliation, error: reviewError } = await context.supabase.from("trade_reconciliation").select("trade_id").eq("user_id", context.userId);
+    if (reviewError) throw new Error("Reconciliation status could not be loaded.");
+    const reviewIds = new Set((reconciliation ?? []).map(r => r.trade_id));
     return (data ?? []).map((c) => ({
+      settlement: evidence.get(c.id) ?? null,
+      reconciliationRequired: reviewIds.has(c.id),
+      feePaid: Number(c.fee_paid),
       id: c.id,
       symbol: c.symbol,
       displaySymbol: c.display_symbol,
@@ -54,7 +64,7 @@ export const getContracts = createServerFn({ method: "POST" })
       currency: c.currency,
       durationSeconds: c.duration_seconds,
       payoutPct: Number(c.payout_pct),
-      leverage: Number((c as any).leverage ?? 1) || 1,
+      leverage: Number(c.leverage),
       entryPrice: Number(c.entry_price),
       exitPrice: c.exit_price == null ? null : Number(c.exit_price),
       status: c.status as "open" | "settled",
@@ -94,7 +104,7 @@ export const placeContract = createServerFn({ method: "POST" })
     }
 
     const { assertTradingAllowed } = await import("./risk-controls.server");
-    await assertTradingAllowed(1);
+    await assertTradingAllowed(data.leverage, userId);
 
     const tierResult = await supabase.from("scalping_tier_rules")
       .select(SCALPING_RULE_COLUMNS)
@@ -142,13 +152,8 @@ export const settleContract = createServerFn({ method: "POST" })
 
     if (!contract) throw new Error("Contract not found.");
     if (contract.status === "settled") {
-      // Already settled (e.g. by the background sweep) - return the stored result instead of failing.
-      return {
-        result: contract.result as "win" | "loss" | "draw",
-        exitPrice: Number(contract.exit_price),
-        payout: Number(contract.payout ?? 0),
-        currency: contract.currency as string,
-      };
+      const { readContractSettlement } = await import("./contracts-settle.server");
+      return readContractSettlement(supabase, userId, contract);
     }
     const remaining = new Date(contract.expires_at).getTime() - Date.now();
     if (remaining > 5000) {

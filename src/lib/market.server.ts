@@ -509,45 +509,33 @@ export async function fetchQuotes(symbols: string[]): Promise<Quote[]> {
   });
 }
 
-export type ExecutionQuote = {
-  symbol: string;
-  price: number;
-  source: "binance_trade" | "coinbase_trade" | "yahoo_regular_market";
-  reference: string;
-  observedAt: string;
-};
+export type { ExecutionQuote } from "./execution-quotes";
 
-/**
- * Fresh, attributable price used as fill evidence by the atomic trading engine.
- * Synthetic or stale prices are never returned.
- */
-export async function fetchExecutionQuote(symbol: string): Promise<ExecutionQuote> {
+/** Attributable provider trade prices. Timed closes use the first available post-expiry print. */
+export async function fetchExecutionQuote(symbol: string, earliest?: string): Promise<import("./execution-quotes").ExecutionQuote> {
+  const { validateProviderQuote } = await import("./execution-quotes");
   const inst = INSTRUMENT_MAP[symbol];
   if (!inst) throw new Error("Unknown instrument.");
-  const observedAt = new Date().toISOString();
+  const expiry = earliest ? Date.parse(earliest) : null;
   if (inst.source === "binance") {
     try {
-      const rows = await firstOk(
-        BINANCE_HOSTS.map((h) => `${h}/api/v3/ticker/price?symbol=${encodeURIComponent(symbol)}`),
-        (j: any) => j,
-      );
-      const price = Number(rows?.price);
-      if (price > 0 && Number.isFinite(price)) {
-        return { symbol, price, source: "binance_trade", reference: `binance:${symbol}:${Date.now()}`, observedAt };
+      const suffix = expiry == null ? "&limit=1" : `&startTime=${expiry}&endTime=${expiry + 60_000}&limit=1000`;
+      const rows = await firstOk(BINANCE_HOSTS.map(h => `${h}/api/v3/aggTrades?symbol=${encodeURIComponent(symbol)}${suffix}`), (j: any) => j);
+      const trade = Array.isArray(rows) ? rows.find((r: any) => expiry == null || Number(r.T) >= expiry) : null;
+      if (trade && trade.a != null && Number.isFinite(Number(trade.T))) {
+        return validateProviderQuote({ symbol, price: Number(trade.p), source: "binance_trade", reference: `binance:${symbol}:${trade.a}`, observedAt: new Date(Number(trade.T)).toISOString() }, earliest);
       }
-    } catch {
-      /* fall through to Coinbase */
-    }
-    const t = await fetchJson(`https://api.exchange.coinbase.com/products/${coinbaseProduct(symbol)}/ticker`);
-    const price = Number(t?.price);
-    if (!(price > 0)) throw new Error(`No live price available for ${symbol} right now.`);
-    return { symbol, price, source: "coinbase_trade", reference: `coinbase:${t.trade_id ?? Date.now()}`, observedAt };
+    } catch { /* Try the independent provider, without synthesizing event times. */ }
+    const rows = await fetchJson(`https://api.exchange.coinbase.com/products/${coinbaseProduct(symbol)}/trades?limit=1000`);
+    const trade = Array.isArray(rows) ? rows.filter((r: any) => expiry == null || (Date.parse(r.time) >= expiry && Date.parse(r.time) <= expiry + 60_000)).sort((a: any,b: any) => expiry == null ? Date.parse(b.time)-Date.parse(a.time) : Date.parse(a.time)-Date.parse(b.time))[0] : null;
+    if (!trade || trade.trade_id == null) throw new Error("Execution price unavailable; reconciliation required.");
+    return validateProviderQuote({ symbol, price: Number(trade.price), source: "coinbase_trade", reference: `coinbase:${coinbaseProduct(symbol)}:${trade.trade_id}`, observedAt: trade.time }, earliest);
   }
   const result = await yahooChart(symbol, "1d", "1d");
   const meta = result?.meta ?? {};
-  const price = Number(meta.regularMarketPrice);
-  if (!(price > 0) || !Number.isFinite(price)) throw new Error(`No live price available for ${symbol} right now.`);
-  return { symbol, price, source: "yahoo_regular_market", reference: `yahoo:${symbol}:${meta.regularMarketTime ?? Date.now()}`, observedAt };
+  const timestamp = Number(meta.regularMarketTime) * 1000;
+  if (!Number.isFinite(timestamp)) throw new Error("Provider timestamp unavailable; reconciliation required.");
+  return validateProviderQuote({ symbol, price: Number(meta.regularMarketPrice), source: "yahoo_regular_market", reference: `yahoo:${symbol}:${meta.regularMarketTime}`, observedAt: new Date(timestamp).toISOString() }, earliest);
 }
 
 export async function fetchPrice(symbol: string): Promise<number> {
