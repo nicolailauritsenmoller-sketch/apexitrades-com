@@ -55,6 +55,7 @@ import { Route as AuthenticatedProfileSettingsNotificationsRouteImport } from '.
 import { Route as AuthenticatedProfileSettingsPreferencesRouteImport } from './routes/_authenticated/profile.settings.preferences'
 import { Route as AuthenticatedProfileSettingsSecurityRouteImport } from './routes/_authenticated/profile.settings.security'
 import { Route as ApiPublicHooksVipEvaluateRouteImport } from './routes/api/public/hooks/vip-evaluate'
+import { Route as ApiPublicJobsSettleContractsRouteImport } from './routes/api/public/jobs/settle-contracts'
 import { Route as LovableEmailAuthPreviewRouteImport } from './routes/lovable/email/auth/preview'
 import { Route as LovableEmailAuthWebhookRouteImport } from './routes/lovable/email/auth/webhook'
 import { Route as LovableEmailTransactionalPreviewRouteImport } from './routes/lovable/email/transactional/preview'
@@ -304,6 +305,12 @@ const ApiPublicHooksVipEvaluateRoute =
     path: '/api/public/hooks/vip-evaluate',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicJobsSettleContractsRoute =
+  ApiPublicJobsSettleContractsRouteImport.update({
+    id: '/api/public/jobs/settle-contracts',
+    path: '/api/public/jobs/settle-contracts',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const LovableEmailAuthPreviewRoute = LovableEmailAuthPreviewRouteImport.update({
   id: '/lovable/email/auth/preview',
   path: '/lovable/email/auth/preview',
@@ -366,6 +373,7 @@ export interface FileRoutesByFullPath {
   '/profile/settings/preferences': typeof AuthenticatedProfileSettingsPreferencesRoute
   '/profile/settings/security': typeof AuthenticatedProfileSettingsSecurityRoute
   '/api/public/hooks/vip-evaluate': typeof ApiPublicHooksVipEvaluateRoute
+  '/api/public/jobs/settle-contracts': typeof ApiPublicJobsSettleContractsRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
@@ -414,6 +422,7 @@ export interface FileRoutesByTo {
   '/profile/settings/preferences': typeof AuthenticatedProfileSettingsPreferencesRoute
   '/profile/settings/security': typeof AuthenticatedProfileSettingsSecurityRoute
   '/api/public/hooks/vip-evaluate': typeof ApiPublicHooksVipEvaluateRoute
+  '/api/public/jobs/settle-contracts': typeof ApiPublicJobsSettleContractsRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
@@ -466,6 +475,7 @@ export interface FileRoutesById {
   '/_authenticated/profile/settings/preferences': typeof AuthenticatedProfileSettingsPreferencesRoute
   '/_authenticated/profile/settings/security': typeof AuthenticatedProfileSettingsSecurityRoute
   '/api/public/hooks/vip-evaluate': typeof ApiPublicHooksVipEvaluateRoute
+  '/api/public/jobs/settle-contracts': typeof ApiPublicJobsSettleContractsRoute
   '/lovable/email/auth/preview': typeof LovableEmailAuthPreviewRoute
   '/lovable/email/auth/webhook': typeof LovableEmailAuthWebhookRoute
   '/lovable/email/transactional/preview': typeof LovableEmailTransactionalPreviewRoute
@@ -518,6 +528,7 @@ export interface FileRouteTypes {
     | '/profile/settings/preferences'
     | '/profile/settings/security'
     | '/api/public/hooks/vip-evaluate'
+    | '/api/public/jobs/settle-contracts'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
     | '/lovable/email/transactional/preview'
@@ -566,6 +577,7 @@ export interface FileRouteTypes {
     | '/profile/settings/preferences'
     | '/profile/settings/security'
     | '/api/public/hooks/vip-evaluate'
+    | '/api/public/jobs/settle-contracts'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
     | '/lovable/email/transactional/preview'
@@ -617,6 +629,7 @@ export interface FileRouteTypes {
     | '/_authenticated/profile/settings/preferences'
     | '/_authenticated/profile/settings/security'
     | '/api/public/hooks/vip-evaluate'
+    | '/api/public/jobs/settle-contracts'
     | '/lovable/email/auth/preview'
     | '/lovable/email/auth/webhook'
     | '/lovable/email/transactional/preview'
@@ -644,6 +657,7 @@ export interface RootRouteChildren {
   LegalRegulationsRoute: typeof LegalRegulationsRoute
   BlogIndexRoute: typeof BlogIndexRoute
   ApiPublicHooksVipEvaluateRoute: typeof ApiPublicHooksVipEvaluateRoute
+  ApiPublicJobsSettleContractsRoute: typeof ApiPublicJobsSettleContractsRoute
   LovableEmailAuthPreviewRoute: typeof LovableEmailAuthPreviewRoute
   LovableEmailAuthWebhookRoute: typeof LovableEmailAuthWebhookRoute
   LovableEmailTransactionalPreviewRoute: typeof LovableEmailTransactionalPreviewRoute
@@ -973,6 +987,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksVipEvaluateRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/jobs/settle-contracts': {
+      id: '/api/public/jobs/settle-contracts'
+      path: '/api/public/jobs/settle-contracts'
+      fullPath: '/api/public/jobs/settle-contracts'
+      preLoaderRoute: typeof ApiPublicJobsSettleContractsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lovable/email/auth/preview': {
       id: '/lovable/email/auth/preview'
       path: '/lovable/email/auth/preview'
@@ -1102,6 +1123,7 @@ const rootRouteChildren: RootRouteChildren = {
   LegalRegulationsRoute: LegalRegulationsRoute,
   BlogIndexRoute: BlogIndexRoute,
   ApiPublicHooksVipEvaluateRoute: ApiPublicHooksVipEvaluateRoute,
+  ApiPublicJobsSettleContractsRoute: ApiPublicJobsSettleContractsRoute,
   LovableEmailAuthPreviewRoute: LovableEmailAuthPreviewRoute,
   LovableEmailAuthWebhookRoute: LovableEmailAuthWebhookRoute,
   LovableEmailTransactionalPreviewRoute: LovableEmailTransactionalPreviewRoute,

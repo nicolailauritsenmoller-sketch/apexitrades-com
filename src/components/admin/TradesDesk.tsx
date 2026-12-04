@@ -261,7 +261,6 @@ function Row({ k, v }: { k: string; v: React.ReactNode }) {
 }
 
 function Inspector({ r, a, spreadPct, globalOutcome }: { r: any; a: any; spreadPct: number; globalOutcome: string }) {
-  const basePayout = r.kind === "contract" ? r.stake * (1 + r.payoutPct / 100) : null;
   const effective = r.override && r.override !== "normal" ? r.override : a.outcomeMode && a.outcomeMode !== "normal" ? a.outcomeMode : globalOutcome;
   return (
     <div className="space-y-5">
@@ -281,7 +280,6 @@ function Inspector({ r, a, spreadPct, globalOutcome }: { r: any; a: any; spreadP
       </section>
       <section>
         <h4 className="mb-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">Fee & payout details</h4>
-        {basePayout != null && <Row k={`Base payout (${r.payoutPct}%)`} v={fmt(basePayout)} />}
         <Row k="Fee charged" v={fmt(r.fee, 4)} />
         <Row k="Applied VIP fee discount" v={`${fmt(r.fees?.discountPct ?? 0, 1)}%`} />
         <Row k="Spread markup (platform setting)" v={`${fmt(spreadPct, 3)}%`} />

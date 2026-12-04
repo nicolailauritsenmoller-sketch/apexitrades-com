@@ -547,6 +547,9 @@ export const correctContract = createServerFn({ method: "POST" })
       .eq("id", data.id)
       .maybeSingle();
     if (!contract) throw new Error("Contract not found.");
+    if (contract.engine_version === "linear_v1") {
+      throw new Error("Linear-engine contracts settle only from recorded fills and verified prices; use reconciliation instead of manual payout edits.");
+    }
 
     const patch: Record<string, unknown> = {};
     if (data.entryPrice !== undefined) patch["entry_price"] = data.entryPrice;
