@@ -2089,6 +2089,145 @@ export type Database = {
         }
         Relationships: []
       }
+      simulation_accounts: {
+        Row: {
+          balance: number
+          created_at: string
+          outcome_mode: Database["public"]["Enums"]["outcome_mode"] | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          balance?: number
+          created_at?: string
+          outcome_mode?: Database["public"]["Enums"]["outcome_mode"] | null
+          user_id: string
+        }
+        Update: {
+          balance?: number
+          created_at?: string
+          outcome_mode?: Database["public"]["Enums"]["outcome_mode"] | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "simulation_accounts_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      simulation_settings: {
+        Row: {
+          id: boolean
+          outcome_mode: Database["public"]["Enums"]["outcome_mode"]
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          outcome_mode?: Database["public"]["Enums"]["outcome_mode"]
+          updated_at?: string
+        }
+        Update: {
+          id?: boolean
+          outcome_mode?: Database["public"]["Enums"]["outcome_mode"]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      simulation_trades: {
+        Row: {
+          applied_mode: Database["public"]["Enums"]["outcome_mode"] | null
+          applied_source: string | null
+          entry_price: number
+          exit_override: number | null
+          exit_price: number | null
+          expires_at: string | null
+          id: string
+          kind: string
+          leverage: number
+          margin: number
+          market_entry: NonNullable<Json>
+          market_exit: Json | null
+          net_pnl: number | null
+          opened_at: string
+          outcome_override: Database["public"]["Enums"]["outcome_mode"] | null
+          payout: number | null
+          payout_override: number | null
+          quantity: number
+          roi_pct: number | null
+          settled_at: string | null
+          side: string
+          status: string
+          symbol: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          applied_mode?: Database["public"]["Enums"]["outcome_mode"] | null
+          applied_source?: string | null
+          entry_price: number
+          exit_override?: number | null
+          exit_price?: number | null
+          expires_at?: string | null
+          id?: string
+          kind: string
+          leverage: number
+          margin: number
+          market_entry: NonNullable<Json>
+          market_exit?: Json | null
+          net_pnl?: number | null
+          opened_at?: string
+          outcome_override?: Database["public"]["Enums"]["outcome_mode"] | null
+          payout?: number | null
+          payout_override?: number | null
+          quantity: number
+          roi_pct?: number | null
+          settled_at?: string | null
+          side: string
+          status?: string
+          symbol: string
+          user_id: string
+        }
+        Update: {
+          applied_mode?: Database["public"]["Enums"]["outcome_mode"] | null
+          applied_source?: string | null
+          entry_price?: number
+          exit_override?: number | null
+          exit_price?: number | null
+          expires_at?: string | null
+          id?: string
+          kind?: string
+          leverage?: number
+          margin?: number
+          market_entry?: NonNullable<Json>
+          market_exit?: Json | null
+          net_pnl?: number | null
+          opened_at?: string
+          outcome_override?: Database["public"]["Enums"]["outcome_mode"] | null
+          payout?: number | null
+          payout_override?: number | null
+          quantity?: number
+          roi_pct?: number | null
+          settled_at?: string | null
+          side?: string
+          status?: string
+          symbol?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "simulation_trades_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "simulation_accounts"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       support_ticket_messages: {
         Row: {
           attachment_name: string | null
@@ -3566,6 +3705,10 @@ export type Database = {
           p_quote: Json
           p_user: string
         }
+        Returns: Json
+      }
+      simulation_command: {
+        Args: { p_action: string; p_actor: string; p_data: Json }
         Returns: Json
       }
       swap_assets_atomic: {

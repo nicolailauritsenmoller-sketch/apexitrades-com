@@ -575,6 +575,13 @@
       "when": 1796172478970,
       "tag": "0081_complete_linear_settlement_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796345172678,
+      "tag": "0082_isolated_simulated_trade_outcomes",
+      "breakpoints": true
     }
   ]
 }
