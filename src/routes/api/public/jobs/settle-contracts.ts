@@ -24,7 +24,15 @@ export const Route = createFileRoute("/api/public/jobs/settle-contracts")({
         for (const c of expired ?? []) {
           try { await settleContractRow(db, db, c.user_id, c); settled++; } catch { failed++; }
         }
-        return Response.json({ ok: true, settled, failed });
+        const { data: virtualExpired, error: simulationError } = await db.from("simulation_trades")
+          .select("id,user_id,symbol").eq("status", "open").eq("kind", "scalp")
+          .lt("expires_at", new Date().toISOString()).order("expires_at", { ascending: true }).limit(100);
+        const { settleVirtualTrade } = await import("@/lib/simulation-settle.server");
+        let virtualSettled = 0, virtualFailed = 0;
+        for (const trade of virtualExpired ?? []) {
+          try { await settleVirtualTrade(db, trade.user_id, trade); virtualSettled++; } catch { virtualFailed++; }
+        }
+        return Response.json({ ok: !simulationError, settled, failed, virtualSettled, virtualFailed });
       },
     },
   },

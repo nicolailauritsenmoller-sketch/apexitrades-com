@@ -26,6 +26,7 @@ import { Route as AuthenticatedMyVipRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedNotificationsRouteImport } from './routes/_authenticated/notifications'
 import { Route as AuthenticatedPortfolioRouteImport } from './routes/_authenticated/portfolio'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
+import { Route as AuthenticatedSimulationRouteImport } from './routes/_authenticated/simulation'
 import { Route as AuthenticatedVipPortalRouteImport } from './routes/_authenticated/vip-portal'
 import { Route as AuthenticatedVipUpgradeRouteImport } from './routes/_authenticated/vip-upgrade'
 import { Route as AuthenticatedWalletRouteImport } from './routes/_authenticated/wallet'
@@ -143,6 +144,11 @@ const AuthenticatedPortfolioRoute = AuthenticatedPortfolioRouteImport.update({
 const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedSimulationRoute = AuthenticatedSimulationRouteImport.update({
+  id: '/simulation',
+  path: '/simulation',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedVipPortalRoute = AuthenticatedVipPortalRouteImport.update({
@@ -345,6 +351,7 @@ export interface FileRoutesByFullPath {
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/portfolio': typeof AuthenticatedPortfolioRoute
   '/profile': typeof AuthenticatedProfileRouteWithChildren
+  '/simulation': typeof AuthenticatedSimulationRoute
   '/vip-portal': typeof AuthenticatedVipPortalRoute
   '/vip-upgrade': typeof AuthenticatedVipUpgradeRoute
   '/wallet': typeof AuthenticatedWalletRoute
@@ -394,6 +401,7 @@ export interface FileRoutesByTo {
   '/my-vip': typeof AuthenticatedMyVipRoute
   '/notifications': typeof AuthenticatedNotificationsRoute
   '/portfolio': typeof AuthenticatedPortfolioRoute
+  '/simulation': typeof AuthenticatedSimulationRoute
   '/vip-portal': typeof AuthenticatedVipPortalRoute
   '/vip-upgrade': typeof AuthenticatedVipUpgradeRoute
   '/wallet': typeof AuthenticatedWalletRoute
@@ -447,6 +455,7 @@ export interface FileRoutesById {
   '/_authenticated/notifications': typeof AuthenticatedNotificationsRoute
   '/_authenticated/portfolio': typeof AuthenticatedPortfolioRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRouteWithChildren
+  '/_authenticated/simulation': typeof AuthenticatedSimulationRoute
   '/_authenticated/vip-portal': typeof AuthenticatedVipPortalRoute
   '/_authenticated/vip-upgrade': typeof AuthenticatedVipUpgradeRoute
   '/_authenticated/wallet': typeof AuthenticatedWalletRoute
@@ -500,6 +509,7 @@ export interface FileRouteTypes {
     | '/notifications'
     | '/portfolio'
     | '/profile'
+    | '/simulation'
     | '/vip-portal'
     | '/vip-upgrade'
     | '/wallet'
@@ -549,6 +559,7 @@ export interface FileRouteTypes {
     | '/my-vip'
     | '/notifications'
     | '/portfolio'
+    | '/simulation'
     | '/vip-portal'
     | '/vip-upgrade'
     | '/wallet'
@@ -601,6 +612,7 @@ export interface FileRouteTypes {
     | '/_authenticated/notifications'
     | '/_authenticated/portfolio'
     | '/_authenticated/profile'
+    | '/_authenticated/simulation'
     | '/_authenticated/vip-portal'
     | '/_authenticated/vip-upgrade'
     | '/_authenticated/wallet'
@@ -782,6 +794,13 @@ declare module '@tanstack/react-router' {
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof AuthenticatedProfileRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/simulation': {
+      id: '/_authenticated/simulation'
+      path: '/simulation'
+      fullPath: '/simulation'
+      preLoaderRoute: typeof AuthenticatedSimulationRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/vip-portal': {
@@ -1074,6 +1093,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedNotificationsRoute: typeof AuthenticatedNotificationsRoute
   AuthenticatedPortfolioRoute: typeof AuthenticatedPortfolioRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRouteWithChildren
+  AuthenticatedSimulationRoute: typeof AuthenticatedSimulationRoute
   AuthenticatedVipPortalRoute: typeof AuthenticatedVipPortalRoute
   AuthenticatedVipUpgradeRoute: typeof AuthenticatedVipUpgradeRoute
   AuthenticatedWalletRoute: typeof AuthenticatedWalletRoute
@@ -1091,6 +1111,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedNotificationsRoute: AuthenticatedNotificationsRoute,
   AuthenticatedPortfolioRoute: AuthenticatedPortfolioRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRouteWithChildren,
+  AuthenticatedSimulationRoute: AuthenticatedSimulationRoute,
   AuthenticatedVipPortalRoute: AuthenticatedVipPortalRoute,
   AuthenticatedVipUpgradeRoute: AuthenticatedVipUpgradeRoute,
   AuthenticatedWalletRoute: AuthenticatedWalletRoute,

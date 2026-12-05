@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Star, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
+import { Button } from "@/components/ui/button";
 import { RestrictionBlock, useAccountLock } from "@/components/security/TraderLiveSync";
 import { TradingViewChart, type ChartOverlay } from "@/components/trading/TradingViewChart";
 import { getContracts } from "@/lib/contracts.functions";
@@ -253,6 +254,7 @@ function Terminal() {
             <div className="flex min-w-0 items-center gap-2">
               <AssetIcon symbol={symbol} size={30} />
               <h1 className="truncate text-xl font-bold sm:text-2xl">{displaySymbol(symbol)}</h1>
+              <Button variant="outline" size="sm" asChild><Link to="/simulation">Simulation</Link></Button>
               <button
                 onClick={() => toggleMutation.mutate()}
                 aria-label="Toggle watchlist"

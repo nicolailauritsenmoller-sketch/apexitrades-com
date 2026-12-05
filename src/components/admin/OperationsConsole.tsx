@@ -1,3 +1,4 @@
+import { SimulationDesk } from "@/components/admin/SimulationDesk";
 import { VipEcosystemDesk } from "@/components/admin/VipEcosystemDesk";
 import { NAV } from "@/lib/operations-routing";
 import { OperationsHealthCenter } from "@/components/admin/OperationsHealthCenter";
@@ -125,8 +126,6 @@ import {
   reviewKyc,
   reviewKycLevel2,
   reviewWithdrawal,
-  setContractOutcomeMode,
-  setUserOutcomeMode,
   unverifyKyc,
   getPlatformSettings,
   savePlatformSetting,
@@ -1165,162 +1164,8 @@ function AddressesTab({ rows, onDone }: { rows: any[]; onDone: () => void }) {
   );
 }
 
-function OutcomesTab({
-  contracts,
-  profiles,
-  onDone,
-}: {
-  contracts: any[];
-  profiles: any[];
-  onDone: () => void;
-}) {
-  const setUser = useServerFn(setUserOutcomeMode);
-  const setContract = useServerFn(setContractOutcomeMode);
-  const readSettings = useServerFn(getPlatformSettings);
-  const writeSetting = useServerFn(savePlatformSetting);
-  const [query, setQuery] = useState("");
-
-  const settings = useQuery({
-    queryKey: ["platform-settings", "trading"],
-    queryFn: () => readSettings({ data: { keys: ["trading"] } }),
-  });
-  const globalMode = ((settings.data as any)?.trading?.defaultOutcome ?? "normal") as
-    | "normal"
-    | "force_win"
-    | "force_loss";
-
-  const globalMutation = useMutation({
-    mutationFn: (mode: string) =>
-      writeSetting({
-        data: {
-          key: "trading",
-          value: { ...(((settings.data as any)?.trading ?? {}) as object), defaultOutcome: mode },
-        },
-      }),
-    onSuccess: () => {
-      toast.success("Global trade outcome updated.");
-      void settings.refetch();
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const q = query.trim().toLowerCase();
-  const filteredProfiles = q
-    ? profiles.filter(
-        (p) =>
-          String(p.display_name ?? "").toLowerCase().includes(q) ||
-          String(p.uid ?? "").toLowerCase().includes(q) ||
-          String(p.id).toLowerCase().includes(q),
-      )
-    : profiles;
-
-  const userMutation = useMutation({
-    mutationFn: (input: any) => setUser({ data: input }),
-    onSuccess: () => {
-      toast.success("Account outcome mode updated.");
-      onDone();
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const contractMutation = useMutation({
-    mutationFn: (input: any) => setContract({ data: input }),
-    onSuccess: () => {
-      toast.success("Contract outcome updated.");
-      onDone();
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  return (
-    <div className="space-y-4">
-      <Card title="Global default trade outcome">
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-xs text-muted-foreground">
-            Applied to every settlement unless a per-user or per-contract override exists.
-          </p>
-          <div className="ml-auto">
-            <ModeToggle
-              value={globalMode}
-              disabled={globalMutation.isPending}
-              onChange={(mode) => globalMutation.mutate(mode)}
-            />
-          </div>
-        </div>
-      </Card>
-
-      <Card title={`Open contracts (${contracts.length})`}>
-        {contracts.length === 0 ? (
-          <Empty label="No open contracts right now." />
-        ) : (
-          <ul className="space-y-2">
-            {contracts.map((c) => (
-              <li
-                key={c.id}
-                className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3"
-              >
-                <AssetIcon symbol={c.display_symbol} className="size-6" />
-                <div className="min-w-[160px]">
-                  <p className="text-sm font-semibold">
-                    {c.display_symbol}{" "}
-                    <span className={c.direction === "up" ? "text-ops-emerald" : "text-ops-red"}>
-                      {String(c.direction).toUpperCase()}
-                    </span>
-                  </p>
-                  <p className="font-mono text-[11px] text-muted-foreground">
-                    {Number(c.stake)} {c.currency} · {c.duration_seconds}s · expires{" "}
-                    {new Date(c.expires_at).toLocaleTimeString()}
-                  </p>
-                </div>
-                <p className="font-mono text-[11px] text-muted-foreground">
-                  user {String(c.user_id).slice(0, 8)}…
-                </p>
-                <div className="ml-auto">
-                  <ModeToggle
-                    value={c.outcome_override}
-                    disabled={contractMutation.isPending}
-                    onChange={(mode) => contractMutation.mutate({ contractId: c.id, mode })}
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      <Card title={`Account-level outcome control (${filteredProfiles.length})`}>
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search by UID, name or account id"
-          className="mb-3 h-9 w-full rounded-md border border-border bg-background px-2 text-sm"
-        />
-        <ul className="space-y-2">
-          {filteredProfiles.map((p) => (
-            <li
-              key={p.id}
-              className="flex flex-wrap items-center gap-3 rounded-md border border-border p-3"
-            >
-              <div className="min-w-[180px]">
-                <p className="text-sm font-semibold">{p.display_name}</p>
-                <p className="font-mono text-[11px] text-muted-foreground">
-                  {p.uid ? `#${p.uid} · ` : ""}
-                  {String(p.id).slice(0, 8)}…
-                </p>
-              </div>
-              <div className="ml-auto">
-                <ModeToggle
-                  value={p.outcome_mode}
-                  disabled={userMutation.isPending}
-                  onChange={(mode) => userMutation.mutate({ userId: p.id, mode })}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Card>
-    </div>
-  );
+function OutcomesTab(_props: { contracts: any[]; profiles: any[]; onDone: () => void }) {
+  return <SimulationDesk />;
 }
 
 function UsersTab({

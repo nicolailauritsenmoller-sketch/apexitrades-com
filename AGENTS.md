@@ -51,3 +51,5 @@
 - Discovery moderation and institutional articles persist in protected editorial tables with database-triggered audit entries; public feed reads project safe moderation columns - why: operator decisions survive refreshes without exposing internal notes.
 - Desk snapshots use the existing closed-position metrics RPC on trade changes and explicit admin capture, bucketed to five minutes; client rotation remains separate - why: durable measured history without idle polling or fabricated results.
 - Scalping syncs silently with version guards; reasons persist only in admin logs - why: protect private context and saved returns.
+
+- Outcome overrides use only the service-only simulation_command RPC and isolated virtual tables; /simulation and the console read persisted simulation results, while the existing expiry job settles virtual scalps separately - why: scenario controls never reach funded execution, withdrawable wallets or real trading history.
