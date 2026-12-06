@@ -27,6 +27,7 @@ beforeAll(async () => {
     INSERT INTO wallets VALUES('${user}',1234);`);
   await db.exec(readFileSync("drizzle/migrations/0082_isolated_simulated_trade_outcomes.sql", "utf8"));
   await db.exec(readFileSync("drizzle/migrations/0083_simulation_evidence_guards.sql", "utf8"));
+  await db.exec(readFileSync("drizzle/migrations/0084_repair_simulation_expiry_interval.sql", "utf8"));
 }, 30000);
 beforeEach(async () => {
   await db.exec("TRUNCATE simulation_trades,simulation_accounts,admin_audit_logs; UPDATE simulation_settings SET outcome_mode='normal';");

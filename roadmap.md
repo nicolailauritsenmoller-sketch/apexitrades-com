@@ -2,7 +2,7 @@
 
 ## In Progress
 
-- [ ] Restore simulated-only global/account/trade outcome controls with isolated virtual balances, audited settlement and customer/admin readback; preserve funded execution.
+- [x] Restore simulation-only global/account/trade outcome controls with isolated virtual balances and private audits. Repaired the invalid scalp-expiry SQL expression; verified scenario priority, duplicate protection and wallet isolation in database tests, plus live virtual open/close, staff Force win, persisted customer readback, automatic scalp expiry and mobile fit. Funded execution is unchanged.
 
 - [ ] Correct leverage, decimal position sizing, fill-based P&L and atomic settlement; synchronize history/receipts/exports, flag legacy reconciliation without rewriting records, and verify financial tests.
 - [ ] Finish reference-style Careers hiring homepage, featured openings and searchable roles with detail/application links.
