@@ -2163,6 +2163,7 @@ export type Database = {
           side: string
           status: string
           symbol: string
+          tier_terms: Json | null
           user_id: string
         }
         ComputedFields: never
@@ -2190,6 +2191,7 @@ export type Database = {
           side: string
           status?: string
           symbol: string
+          tier_terms?: Json | null
           user_id: string
         }
         Update: {
@@ -2216,6 +2218,7 @@ export type Database = {
           side?: string
           status?: string
           symbol?: string
+          tier_terms?: Json | null
           user_id?: string
         }
         Relationships: [
